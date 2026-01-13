@@ -4,31 +4,40 @@ const bookingSchema = new mongoose.Schema(
   {
     user: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "User"
+      ref: "User",
+      required: true
     },
     serviceType: {
       type: String,
       required: true
     },
     problemDescription: {
-      type: String,
-      required: true
+      type: String
     },
     bookingDate: {
       type: String,
       required: true
     },
-    address: {
+    vehicleType: {
       type: String,
       required: true
     },
+    vehicleBrand: {
+      type: String
+    },
+    vehicleModel: {
+      type: String
+    },
+    timeSlot: {
+      type: String
+    },
     status: {
       type: String,
-      enum: ["pending", "assigned", "completed"],
       default: "pending"
     }
   },
   { timestamps: true }
 );
 
-export default mongoose.model("Booking", bookingSchema);
+const Booking = mongoose.model("Booking", bookingSchema);
+export default Booking;
