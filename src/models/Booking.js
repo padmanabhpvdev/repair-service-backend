@@ -1,43 +1,25 @@
-import mongoose from "mongoose";
+import { DataTypes } from "sequelize";
+import sequelize from "../config/db.js";
+import User from "./User.js";
 
-const bookingSchema = new mongoose.Schema(
-  {
-    user: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: true
-    },
-    serviceType: {
-      type: String,
-      required: true
-    },
-    problemDescription: {
-      type: String
-    },
-    bookingDate: {
-      type: String,
-      required: true
-    },
-    vehicleType: {
-      type: String,
-      required: true
-    },
-    vehicleBrand: {
-      type: String
-    },
-    vehicleModel: {
-      type: String
-    },
-    timeSlot: {
-      type: String
-    },
-    status: {
-      type: String,
-      default: "pending"
-    }
+const Booking = sequelize.define("Booking", {
+  serviceType: { type: DataTypes.STRING, allowNull: false },
+  problemDescription: DataTypes.TEXT,
+  bookingDate: { type: DataTypes.STRING, allowNull: false },
+  vehicleType: { type: DataTypes.STRING, allowNull: false },
+  vehicleBrand: DataTypes.STRING,
+  vehicleModel: DataTypes.STRING,
+  timeSlot: DataTypes.STRING,
+  status: { type: DataTypes.STRING, defaultValue: "pending" }
+});
+
+User.hasMany(Booking);
+Booking.belongsTo(User, {
+  foreignKey: {
+    allowNull: false
   },
-  { timestamps: true }
-);
+  onDelete: "CASCADE"
+});
 
-const Booking = mongoose.model("Booking", bookingSchema);
+
 export default Booking;
