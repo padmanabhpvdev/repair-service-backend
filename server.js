@@ -13,3 +13,4 @@ sequelize.sync().then(() => {
 }).catch((err) => {
   console.error("Database connection failed:", err.message);
 });
+
