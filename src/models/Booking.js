@@ -3,23 +3,20 @@ import sequelize from "../config/db.js";
 import User from "./User.js";
 
 const Booking = sequelize.define("Booking", {
-  serviceType: { type: DataTypes.STRING, allowNull: false },
+  serviceType: DataTypes.STRING,
   problemDescription: DataTypes.TEXT,
-  bookingDate: { type: DataTypes.STRING, allowNull: false },
-  vehicleType: { type: DataTypes.STRING, allowNull: false },
+  bookingDate: DataTypes.STRING,
+  vehicleType: DataTypes.STRING,
   vehicleBrand: DataTypes.STRING,
   vehicleModel: DataTypes.STRING,
   timeSlot: DataTypes.STRING,
-  status: { type: DataTypes.STRING, defaultValue: "pending" }
+  status: {
+    type: DataTypes.STRING,
+    defaultValue: "pending"
+  }
 });
 
+Booking.belongsTo(User);
 User.hasMany(Booking);
-Booking.belongsTo(User, {
-  foreignKey: {
-    allowNull: false
-  },
-  onDelete: "CASCADE"
-});
-
 
 export default Booking;
