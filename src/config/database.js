@@ -19,11 +19,11 @@ const promisePool = pool.promise();
 // Test database connection
 promisePool.getConnection()
   .then(connection => {
-    console.log('✅ Connected to MySQL database');
+    console.log('Connected to MySQL database');
     connection.release();
   })
   .catch(err => {
-    console.error('❌ MySQL connection error:', err.message);
+    console.error('MySQL connection error:', err.message);
   });
 
 module.exports = promisePool;
