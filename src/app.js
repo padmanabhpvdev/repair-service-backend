@@ -1,6 +1,6 @@
 import express from "express";
-import authRoutes from "./routes/authRoutes.js";
-import bookingRoutes from "./routes/bookingRoutes.js";
+import authRoutes from "./routes/auth.js";
+import bookingRoutes from "./routes/bookings.js";
 
 const app = express();
 

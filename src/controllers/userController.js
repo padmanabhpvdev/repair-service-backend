@@ -1,58 +1,136 @@
-import bcrypt from "bcryptjs";
-import User from "../models/User.js";
+const bcrypt = require('bcryptjs');
+const db = require('../config/database');
 
-// GET all active staff
-export const getAllStaff = async (req, res) => {
+exports.getAllUsers = async (req, res) => {
   try {
-    const staff = await User.findAll({
-      where: { role: "staff", active: 1 },
-      attributes: { exclude: ["password"] }
-    });
-    res.json(staff);
-  } catch (err) {
-    res.status(500).json({ message: err.message });
+    const [users] = await db.execute(
+      'SELECT id, name, email, phone, role, active, createdAt, updatedAt FROM users ORDER BY createdAt DESC'
+    );
+    res.json(users);
+  } catch (error) {
+    console.error('Get users error:', error);
+    res.status(500).json({ error: 'Failed to fetch users' });
   }
 };
 
-// CREATE new staff
-export const createStaff = async (req, res) => {
+exports.getProfile = async (req, res) => {
   try {
-    const { name, email, phone, password } = req.body;
-
-    const exists = await User.findOne({ where: { email } });
-    if (exists) {
-      return res.status(400).json({ message: "Staff already exists" });
-    }
-
-    const hashedPassword = await bcrypt.hash(password || "default123", 10);
-
-    const staff = await User.create({
-      name,
-      email,
-      phone,
-      password: hashedPassword,
-      role: "staff",
-      active: 1
-    });
-
-    res.status(201).json(staff);
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-};
-
-// ACTIVATE / DEACTIVATE staff
-export const updateStaffStatus = async (req, res) => {
-  try {
-    const { active } = req.body;
-
-    await User.update(
-      { active },
-      { where: { id: req.params.id } }
+    const [users] = await db.execute(
+      'SELECT id, name, email, phone, role, active FROM users WHERE id = ?',
+      [req.user.id]
     );
 
-    res.json({ message: "Staff status updated" });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
+    if (users.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    res.json(users[0]);
+  } catch (error) {
+    console.error('Get profile error:', error);
+    res.status(500).json({ error: 'Failed to fetch profile' });
+  }
+};
+
+exports.updateProfile = async (req, res) => {
+  try {
+    const { name, phone } = req.body;
+    const userId = req.user.id;
+
+    // Handle null phone
+    const phoneValue = phone || null;
+
+    // Update user
+    await db.execute(
+      'UPDATE users SET name = ?, phone = ?, updatedAt = NOW() WHERE id = ?',
+      [name, phoneValue, userId]
+    );
+
+    // Get updated user
+    const [updatedUsers] = await db.execute(
+      'SELECT id, name, email, phone, role, active FROM users WHERE id = ?',
+      [userId]
+    );
+
+    res.json({
+      message: 'Profile updated successfully',
+      user: updatedUsers[0]
+    });
+  } catch (error) {
+    console.error('Update profile error:', error);
+    res.status(500).json({ error: 'Failed to update profile' });
+  }
+};
+
+exports.getUserById = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const [users] = await db.execute(
+      'SELECT id, name, email, phone, role, active, createdAt FROM users WHERE id = ?',
+      [id]
+    );
+
+    if (users.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    res.json(users[0]);
+  } catch (error) {
+    console.error('Get user by ID error:', error);
+    res.status(500).json({ error: 'Failed to fetch user' });
+  }
+};
+
+exports.updateUserStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { active } = req.body;
+
+    // Validate active is boolean
+    const activeValue = (active === true || active === 'true' || active === 1) ? 1 : 0;
+
+    const [result] = await db.execute(
+      'UPDATE users SET active = ?, updatedAt = NOW() WHERE id = ?',
+      [activeValue, id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    res.json({ 
+      message: 'User status updated successfully',
+      active: activeValue === 1
+    });
+  } catch (error) {
+    console.error('Update user status error:', error);
+    res.status(500).json({ error: 'Failed to update user status' });
+  }
+};
+
+exports.updateUserRole = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { role } = req.body;
+
+    if (!['customer', 'admin', 'staff'].includes(role)) {
+      return res.status(400).json({ error: 'Invalid role. Must be customer, admin, or staff' });
+    }
+
+    const [result] = await db.execute(
+      'UPDATE users SET role = ?, updatedAt = NOW() WHERE id = ?',
+      [role, id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    res.json({ 
+      message: 'User role updated successfully',
+      role: role
+    });
+  } catch (error) {
+    console.error('Update user role error:', error);
+    res.status(500).json({ error: 'Failed to update user role' });
   }
 };

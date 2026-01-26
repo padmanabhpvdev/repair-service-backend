@@ -1,7 +1,6 @@
-import db from "../config/db.js";
+const db = require('../config/database');
 
-/* ================= CREATE BOOKING (CUSTOMER) ================= */
-export const createBooking = async (req, res) => {
+exports.createBooking = async (req, res) => {
   try {
     const {
       serviceType,
@@ -13,110 +12,233 @@ export const createBooking = async (req, res) => {
       timeSlot
     } = req.body;
 
-    const userId = req.user.id;
+    // Validation
+    const errors = [];
+    if (!serviceType) errors.push('Service type is required');
+    if (!bookingDate) errors.push('Booking date is required');
+    if (!vehicleType) errors.push('Vehicle type is required');
+    if (!timeSlot) errors.push('Time slot is required');
+    
+    if (errors.length > 0) {
+      return res.status(400).json({ error: errors.join(', ') });
+    }
+
+    // Handle optional fields
+    const problemDescValue = problemDescription || null;
+    const vehicleBrandValue = vehicleBrand || null;
+    const vehicleModelValue = vehicleModel || null;
 
     const [result] = await db.execute(
       `INSERT INTO bookings 
-      (user_id, serviceType, description, bookingDate, vehicleType, vehicleBrand, vehicleModel, timeSlot, status, createdAt)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', NOW())`,
+       (serviceType, problemDescription, bookingDate, vehicleType, 
+        vehicleBrand, vehicleModel, timeSlot, status, UserId, createdAt, updatedAt) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, NOW(), NOW())`,
       [
-        userId,
         serviceType,
-        problemDescription,
+        problemDescValue,
         bookingDate,
         vehicleType,
-        vehicleBrand,
-        vehicleModel,
-        timeSlot
+        vehicleBrandValue,
+        vehicleModelValue,
+        timeSlot,
+        req.user.id
       ]
     );
 
     res.status(201).json({
-      message: "Booking created",
-      bookingId: result.insertId
+      message: 'Booking created successfully',
+      bookingId: result.insertId,
+      booking: {
+        id: result.insertId,
+        serviceType,
+        problemDescription: problemDescValue,
+        bookingDate,
+        vehicleType,
+        vehicleBrand: vehicleBrandValue,
+        vehicleModel: vehicleModelValue,
+        timeSlot,
+        status: 'pending',
+        UserId: req.user.id
+      }
     });
   } catch (error) {
-    console.error("CREATE BOOKING ERROR:", error);
-    res.status(500).json({ message: "Server error" });
+    console.error('Create booking error:', error);
+    
+    // Check for specific MySQL errors
+    if (error.code === 'ER_NO_REFERENCED_ROW_2') {
+      return res.status(400).json({ error: 'Invalid user ID' });
+    }
+    
+    res.status(500).json({ error: 'Failed to create booking. Please try again.' });
   }
 };
 
-/* ================= GET ALL BOOKINGS (ADMIN) ================= */
-export const getAllBookings = async (req, res) => {
+exports.getMyBookings = async (req, res) => {
   try {
-    const [rows] = await db.execute(`
-      SELECT 
-        b.*, 
-        u.name AS customerName, 
-        u.email AS customerEmail
-      FROM bookings b
-      JOIN users u ON b.user_id = u.id
-      ORDER BY b.createdAt DESC
-    `);
-
-    res.json(rows);
-  } catch (error) {
-    console.error("GET ALL BOOKINGS ERROR:", error);
-    res.status(500).json({ message: "Server error" });
-  }
-};
-
-/* ================= GET MY BOOKINGS (CUSTOMER) ================= */
-export const getMyBookings = async (req, res) => {
-  try {
-    const userId = req.user.id;
-
-    const [rows] = await db.execute(
-      "SELECT * FROM bookings WHERE user_id = ? ORDER BY createdAt DESC",
-      [userId]
+    const [bookings] = await db.execute(
+      `SELECT 
+        b.id, b.serviceType, b.problemDescription, b.bookingDate, 
+        b.vehicleType, b.vehicleBrand, b.vehicleModel, b.timeSlot,
+        b.status, b.createdAt, b.updatedAt, b.assignedStaffId,
+        u.name as userName, u.email as userEmail, u.phone as userPhone,
+        s.name as staffName, s.email as staffEmail
+       FROM bookings b
+       LEFT JOIN users u ON b.UserId = u.id
+       LEFT JOIN users s ON b.assignedStaffId = s.id
+       WHERE b.UserId = ?
+       ORDER BY b.createdAt DESC`,
+      [req.user.id]
     );
 
-    res.json(rows);
+    res.json(bookings);
   } catch (error) {
-    console.error("GET MY BOOKINGS ERROR:", error);
-    res.status(500).json({ message: "Server error" });
+    console.error('Get my bookings error:', error);
+    res.status(500).json({ error: 'Failed to fetch your bookings' });
   }
 };
 
-/* ================= GET STAFF BOOKINGS ================= */
-export const getStaffBookings = async (req, res) => {
+exports.getAllBookings = async (req, res) => {
   try {
-    const staffId = req.user.id;
+    let query;
+    let params = [];
+    
+    if (req.user.role === 'staff') {
+      query = `
+        SELECT 
+          b.id, b.serviceType, b.problemDescription, b.bookingDate, 
+          b.vehicleType, b.vehicleBrand, b.vehicleModel, b.timeSlot,
+          b.status, b.createdAt, b.updatedAt, b.assignedStaffId,
+          u.name as userName, u.email as userEmail, u.phone as userPhone
+        FROM bookings b
+        LEFT JOIN users u ON b.UserId = u.id
+        WHERE b.assignedStaffId = ? OR b.assignedStaffId IS NULL
+        ORDER BY b.createdAt DESC
+      `;
+      params = [req.user.id];
+    } else {
+      query = `
+        SELECT 
+          b.id, b.serviceType, b.problemDescription, b.bookingDate, 
+          b.vehicleType, b.vehicleBrand, b.vehicleModel, b.timeSlot,
+          b.status, b.createdAt, b.updatedAt, b.assignedStaffId,
+          u.name as userName, u.email as userEmail, u.phone as userPhone,
+          s.name as staffName, s.email as staffEmail
+        FROM bookings b
+        LEFT JOIN users u ON b.UserId = u.id
+        LEFT JOIN users s ON b.assignedStaffId = s.id
+        ORDER BY b.createdAt DESC
+      `;
+    }
 
-    const [rows] = await db.execute(
-      `
-      SELECT 
-        b.*, 
-        u.name AS customerName, 
-        u.email AS customerEmail
-      FROM bookings b
-      JOIN users u ON b.user_id = u.id
-      WHERE b.staff_id = ?
-      ORDER BY b.createdAt DESC
-      `,
+    const [bookings] = await db.execute(query, params);
+    res.json(bookings);
+  } catch (error) {
+    console.error('Get all bookings error:', error);
+    res.status(500).json({ error: 'Failed to fetch bookings' });
+  }
+};
+
+exports.getBookingById = async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    const [bookings] = await db.execute(
+      `SELECT 
+        b.id, b.serviceType, b.problemDescription, b.bookingDate, 
+        b.vehicleType, b.vehicleBrand, b.vehicleModel, b.timeSlot,
+        b.status, b.createdAt, b.updatedAt, b.assignedStaffId,
+        u.name as userName, u.email as userEmail, u.phone as userPhone,
+        s.name as staffName, s.email as staffEmail
+       FROM bookings b
+       LEFT JOIN users u ON b.UserId = u.id
+       LEFT JOIN users s ON b.assignedStaffId = s.id
+       WHERE b.id = ?`,
+      [id]
+    );
+
+    if (bookings.length === 0) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+
+    res.json(bookings[0]);
+  } catch (error) {
+    console.error('Get booking by ID error:', error);
+    res.status(500).json({ error: 'Failed to fetch booking details' });
+  }
+};
+
+exports.updateBookingStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status } = req.body;
+
+    // Validate status
+    const validStatuses = ['pending', 'confirmed', 'in-progress', 'completed', 'cancelled'];
+    if (!validStatuses.includes(status)) {
+      return res.status(400).json({ 
+        error: `Invalid status. Must be one of: ${validStatuses.join(', ')}` 
+      });
+    }
+
+    const [result] = await db.execute(
+      'UPDATE bookings SET status = ?, updatedAt = NOW() WHERE id = ?',
+      [status, id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+
+    res.json({ 
+      message: 'Booking status updated successfully',
+      status: status
+    });
+  } catch (error) {
+    console.error('Update booking status error:', error);
+    res.status(500).json({ error: 'Failed to update booking status' });
+  }
+};
+
+exports.assignStaff = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { staffId } = req.body;
+
+    if (!staffId) {
+      return res.status(400).json({ error: 'Staff ID is required' });
+    }
+
+    // Check if staff exists and is actually a staff member
+    const [staff] = await db.execute(
+      'SELECT id, name FROM users WHERE id = ? AND role = "staff" AND active = 1',
       [staffId]
     );
 
-    res.json(rows);
-  } catch (error) {
-    console.error("GET STAFF BOOKINGS ERROR:", error);
-    res.status(500).json({ message: "Server error" });
-  }
-};
+    if (staff.length === 0) {
+      return res.status(404).json({ error: 'Staff member not found or inactive' });
+    }
 
-/* ================= ASSIGN STAFF (ADMIN) ================= */
-export const assignStaff = async (req, res) => {
-  try {
-    const { bookingId, staffId } = req.body;
-
-    await db.execute(
-      "UPDATE bookings SET staff_id = ?, status = 'in-progress' WHERE id = ?",
-      [staffId, bookingId]
+    // Check if booking exists
+    const [bookings] = await db.execute(
+      'SELECT id FROM bookings WHERE id = ?',
+      [id]
     );
 
-    res.json({ message: "Staff assigned successfully" });
+    if (bookings.length === 0) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+
+    const [result] = await db.execute(
+      'UPDATE bookings SET assignedStaffId = ?, updatedAt = NOW() WHERE id = ?',
+      [staffId, id]
+    );
+
+    res.json({ 
+      message: 'Staff assigned successfully',
+      staffName: staff[0].name
+    });
   } catch (error) {
-    console.error("ASSIGN STAFF ERROR:", error);
-    res.status(500).json({ message: "Server error" });
+    console.error('Assign staff error:', error);
+    res.status(500).json({ error: 'Failed to assign staff to booking' });
   }
 };
